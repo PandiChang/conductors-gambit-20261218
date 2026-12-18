@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Conductor's Gambit</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#101820;color:#f3e9d2}
+#app{max-width:1180px;margin:auto;padding:18px}h1{margin:4px 0;font-size:42px;letter-spacing:1px}
+.sub{color:#c9b98a}.bar{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0}
+.pill{background:#1d2a36;border:1px solid #496174;border-radius:999px;padding:8px 14px}
+.lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.lane{background:linear-gradient(#22384a,#16242f);border:2px solid #5b7a8c;border-radius:16px;min-height:210px;padding:12px}
+.lane h3{margin:0 0 8px;color:#ffd98a}.slot{min-height:62px;border:1px dashed #6f8b9b;border-radius:10px;padding:8px;margin:8px 0}
+.hand{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.card{width:150px;min-height:190px;background:linear-gradient(#fff8e6,#ead9ae);color:#1c2733;border-radius:14px;padding:12px;cursor:pointer;border:3px solid transparent;box-shadow:0 8px 18px #0008}
+.card.sel{border-color:#ffcf5c;transform:translateY(-8px)}.card .cost{float:right;background:#8c2f39;color:white;border-radius:50%;width:30px;height:30px;text-align:center;line-height:30px}
+.card h4{margin:6px 0;font-size:18px}.suit{font-size:28px}.stats{font-weight:bold;margin-top:10px}
+button{background:#ffcf5c;border:0;border-radius:10px;padding:12px 20px;font-size:17px;cursor:pointer;margin:8px 8px 0 0}
+#log{background:#0b1118;border-radius:12px;padding:12px;min-height:74px;white-space:pre-line}
+.screen{text-align:center;padding:70px 20px}.hidden{display:none}.opp .card{width:105px;min-height:130px;cursor:default}
+</style></head><body><div id="app">
+<section id="title" class="screen"><div style="font-size:64px">🚂 🎴 🧳</div><h1>Conductor's Gambit</h1>
+<p class="sub">A three-platform card duel aboard the last night train. Stamp routes, outwit the Rival Conductor, and keep your timetable alive.</p>
+<p>Play cards to platforms. Cards fight the opposing card in their lane; survivors strike the rival's timetable (life).<br>
+Matching a platform's favoured suit grants +2 power. Keyboard: 1–5 select, Q/W/E choose platform, Enter end turn.</p>
+<button onclick="start()">Start Duel</button></section>
+<section id="game" class="hidden">
+<h1>Conductor's Gambit</h1><div class="bar" id="hud"></div>
+<h2>Rival Conductor's hand</h2><div class="hand opp" id="oppHand"></div>
+<div class="lanes" id="lanes"></div>
+<h2>Your hand — click a card, then a platform</h2><div class="hand" id="hand"></div>
+<button onclick="endTurn()">End Turn ⏎</button><button onclick="start()">Restart</button>
+<h3>Station log</h3><div id="log"></div></section>
+<section id="end" class="screen hidden"><h1 id="endTitle"></h1><p id="endText"></p><button onclick="start()">Play Again</button></section>
+</div>
+<script>
+const SUITS=[["♠","Signal"],["♥","Dining"],["♦","Parcel"],["♣","Sleeper"]];
+const NAMES=["Punctual Porter","Ticket Inspector","Tea Trolley","Luggage Baron","Signal Keeper","Buffet Chef","Parcel Courier","Sleeper Guard","Station Cat","Brake Engineer","Timetable Sage","Lost Umbrella","Whistle Bard","Coal Stoker","Window Gazer","Map Folder"];
+let S,sel=-1;
+function deck(seed){let d=[],x=seed;const rnd=()=> (x=(x*1103515245+12345)%2147483648)/2147483648;
+ for(let i=0;i<24;i++){let suit=i%4,cost=1+(i%5),total=4+2*cost+(i%3)-1,pow=Math.max(1,Math.round(total*(0.4+((i*7)%5)*0.08))),hp=Math.max(2,total-pow);
+ d.push({name:NAMES[i%16]+(i>=16?" II":""),suit,cost,pow,hp,maxhp:hp,
+ text:["Reliable on every route.","Gains +2 on its favoured platform.","A favourite of night passengers.","Never misses a connection."][i%4]});}
+ for(let i=d.length-1;i>0;i--){let j=Math.floor(rnd()*(i+1));[d[i],d[j]]=[d[j],d[i]]}return d}
+function start(){let seed=new URLSearchParams(location.search).has('demo')?12345:Date.now()%2147483647;
+ S={turn:1,ink:3,life:20,oppLife:20,deck:deck(seed),oppDeck:deck(seed^98765),hand:[],oppHand:[],lanes:[[],[],[]],oppLanes:[[],[],[]],log:"The whistle blows. Platform suits: ♠ Signal · ♥ Dining · ♦ Parcel"};
+ for(let i=0;i<5;i++){S.hand.push(S.deck.pop());S.oppHand.push(S.oppDeck.pop())}
+ document.getElementById('title').classList.add('hidden');document.getElementById('end').classList.add('hidden');
+ document.getElementById('game').classList.remove('hidden');sel=-1;render()}
+function cardHTML(c,back){if(back)return `<div class="card"><div class="suit">🎴</div><h4>Night Train</h4><p>Face down</p></div>`;
+ return `<div class="cost">${c.cost}</div><div class="suit">${SUITS[c.suit][0]}</div><h4>${c.name}</h4><div>${SUITS[c.suit][1]}</div><p>${c.text}</p><div class="stats">⚔ ${c.pow} &nbsp; ♥ ${c.hp}/${c.maxhp}</div>`}
+function render(){document.getElementById('hud').innerHTML=
+ `<span class="pill">Turn ${S.turn}</span><span class="pill">🖋 Ink ${S.ink}</span><span class="pill">♥ Your timetable ${S.life}</span><span class="pill">♥ Rival timetable ${S.oppLife}</span><span class="pill">Deck ${S.deck.length}</span>`;
+ document.getElementById('oppHand').innerHTML=S.oppHand.map(c=>cardHTML(c,true)).join('');
+ document.getElementById('lanes').innerHTML=S.lanes.map((lane,i)=>`<div class="lane" onclick="play(${i})"><h3>Platform ${i+1} · favours ${SUITS[i][0]} ${SUITS[i][1]}</h3>
+ <div class="slot">Rival: ${S.oppLanes[i].map(c=>`${SUITS[c.suit][0]} ${c.name} ⚔${c.pow} ♥${c.hp}`).join('<br>')||'—'}</div>
+ <div class="slot">You: ${lane.map(c=>`${SUITS[c.suit][0]} ${c.name} ⚔${c.pow} ♥${c.hp}`).join('<br>')||'—'}</div></div>`).join('');
+ document.getElementById('hand').innerHTML=S.hand.map((c,i)=>`<div class="card ${i===sel?'sel':''}" onclick="sel=${i};render()">${cardHTML(c)}</div>`).join('');
+ document.getElementById('log').textContent=S.log}
+function play(lane){if(sel<0||sel>=S.hand.length){S.log+="\nSelect a card first (click or press 1–9).";render();return}
+ let c=S.hand[sel];if(c.cost>S.ink){S.log=`Not enough ink for ${c.name} (needs ${c.cost}).`;render();return}
+ S.ink-=c.cost;let played={...c};if(played.suit===lane){played.pow+=2;S.log+=`\n${played.name} loves Platform ${lane+1}: +2 power!`}else if(played.suit===3){played.hp+=2;played.maxhp+=2;S.log+=`\n${played.name} settles into the sleeper: +2 health.`}else S.log+=`\n${played.name} boards Platform ${lane+1}.`;
+ S.lanes[lane].push(played);S.hand.splice(sel,1);sel=-1;render()}
+function fight(){for(let i=0;i<3;i++){let a=S.lanes[i][0],b=S.oppLanes[i][0];
+ if(a&&b){a.hp-=b.pow;b.hp-=a.pow;S.log+=`\nPlatform ${i+1}: ${a.name} and ${b.name} clash.`}
+ else if(a){S.oppLife-=a.pow;S.log+=`\n${a.name} stamps the rival timetable for ${a.pow}.`}
+ else if(b){S.life-=b.pow;S.log+=`\n${b.name} delays your timetable for ${b.pow}.`}
+ S.lanes[i]=S.lanes[i].filter(c=>c.hp>0);S.oppLanes[i]=S.oppLanes[i].filter(c=>c.hp>0)}}
+function ai(){let ink=Math.min(2+S.turn,7);S.oppHand.sort((a,b)=>b.pow-a.pow);
+ for(let i=0;i<S.oppHand.length;i++){let c=S.oppHand[i];if(c.cost<=ink){ink-=c.cost;
+ let lane=c.suit<3?c.suit:[0,1,2].find(l=>!S.oppLanes[l].length)??0;
+ let p={...c};if(p.suit===lane)p.pow+=2;else if(p.suit===3){p.hp+=2;p.maxhp+=2}
+ S.oppLanes[lane].push(p);S.oppHand.splice(i,1);i--;S.log+=`\nRival plays ${p.name} to Platform ${lane+1}.`}}}
+function endTurn(){ai();fight();
+ if(S.oppLife<=0||S.life<=0){let draw=S.oppLife<=0&&S.life<=0,win=S.oppLife<=0&&S.life>0;sel=-1;
+  document.getElementById('game').classList.add('hidden');document.getElementById('end').classList.remove('hidden');
+  document.getElementById('endTitle').textContent=draw?"🤝 Draw — Both Trains Delayed":win?"🏆 Victory — Right on Time!":"💔 Defeat — The Train Has Left";
+  document.getElementById('endText').textContent=`Final timetables — you ${Math.max(0,S.life)}, rival ${Math.max(0,S.oppLife)}, after ${S.turn} turns.`;return}
+ S.turn++;S.ink=Math.min(3+S.turn-1,8);sel=-1;
+ if(S.deck.length)S.hand.push(S.deck.pop());else{S.life-=2;S.log+="\nYour deck is empty: fatigue delays your timetable by 2."}
+ if(S.oppDeck.length)S.oppHand.push(S.oppDeck.pop());else S.oppLife-=2;
+ S.log=S.log.split("\n").slice(-30).join("\n")+`\n— Turn ${S.turn}: ink refilled to ${S.ink}.`;render()}
+document.addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(document.getElementById('game').classList.contains('hidden')||!S)return;
+ if(e.key>='1'&&e.key<='9'&&+e.key<=S.hand.length){sel=+e.key-1;render()}
+ else if('qwe'.includes(e.key.toLowerCase()))play('qwe'.indexOf(e.key.toLowerCase()));
+ else if(e.key==='Escape'){sel=-1;render()}
+ else if(e.key==='Enter'){e.preventDefault();endTurn()}});
+const q=new URLSearchParams(location.search);
+if(q.has('demo')){start();S.turn=4;S.ink=5;S.life=16;S.oppLife=14;
+ S.lanes[0].push({name:"Signal Keeper",suit:0,cost:3,pow:7,hp:6,maxhp:6,text:""});
+ S.lanes[1].push({name:"Buffet Chef",suit:1,cost:2,pow:5,hp:5,maxhp:5,text:""});
+ S.oppLanes[0].push({name:"Rival Inspector",suit:2,cost:3,pow:4,hp:4,maxhp:7,text:""});
+ S.oppLanes[2].push({name:"Parcel Baron",suit:2,cost:4,pow:6,hp:6,maxhp:6,text:""});
+ S.log="Platform 1: Signal Keeper (favoured ♠, +2) wounded the Rival Inspector.\nYour move: select a card, then a platform.";render()}
+else if(q.has('win')){start();document.getElementById('game').classList.add('hidden');document.getElementById('end').classList.remove('hidden');
+ document.getElementById('endTitle').textContent="🏆 Victory — Right on Time!";document.getElementById('endText').textContent="Your timetable stands at 14, the rival's at 0. The Rival Conductor surrenders the master stamp."}
+else if(q.has('lose')){start();document.getElementById('game').classList.add('hidden');document.getElementById('end').classList.remove('hidden');
+ document.getElementById('endTitle').textContent="💔 Defeat — The Train Has Left";document.getElementById('endText').textContent="Your timetable fell to 0, the rival's stands at 9. Shuffle the deck and catch the next train."}
+</script></body></html>
